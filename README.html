@@ -1,0 +1,221 @@
+<h1 id="poroelastic-modeling-code-documentation">Poroelastic Modeling Code Documentation</h1>
+<h3 id="note">NOTE</h3>
+<p>The <code>Makefile</code> assumes you are using <code>gfortran</code>. This can be changed by changing <code>FC := gfortran</code> to <code>FC := your_compiler</code>. Compiler flags may need to be changed as well. I have only tested using <code>gfortran</code>.</p>
+<p>All Python scripts require numpy and matplotlib installed (e.g. <code>pip install numpy matplotlib</code>). For more information on Python, see https://www.python.org/.</p>
+<h2 id="installation">Installation</h2>
+<p>Assuming you have downloaded the poroelastic.zip file to the directory <code>~/Documents/Poroelastic</code> you can then run the following commands:</p>
+<pre class="console"><code>user@comp:~/Documents/Poroelastic$ unzip poroelastic.zip
+user@comp:~/Documents/Poroelastic$ make
+user@comp:~/Documents/Poroelastic$ tree
+.
+├── make_fields.py
+├── Makefile
+├── make_movie.py
+├── params.nml
+├── plot_receivers.py
+├── poroelastic
+├── poroelastic.f90
+└── receiver_locs.dat
+</code></pre>
+<p>If you do not have <code>tree</code> installed you can simply run <code>ls</code> to list the files in the current working directory. Now the code is compiled and ready to run, however we must breifly discuss the input and output files first.</p>
+<h2 id="quick-start">Quick Start</h2>
+<p>If you want to run an example quickly and view wavefield movies or seismograms then run</p>
+<pre><code>user@comp:~/Documents/Poroelastic$ python make_fields.py
+user@comp:~/Documents/Poroelastic$ ./poroelastic</code></pre>
+<p>and after the code is finished, run</p>
+<pre><code>user@comp:~/Documents/Poroelastic$ python make_movie OUTPUT/Pf</code></pre>
+<p>Use any video playing software of your choice to read/play <code>OUTPUT/Pf_animation.mp4</code>. to view seismograms run</p>
+<pre><code>user@comp:~/Documents/Poroelastic$ python plot_receivers.py OUTPUT/seis Pf 1000</code></pre>
+<h2 id="input-files">Input Files</h2>
+<p>The <code>poroelastic</code> program requires 11 input files that should be placed in the directory <code>model_parameters/</code>. These are poroelastic model parameters and should be (N+1,M+1), where N and M are the number of grids in the z and x directions, sized matrices saved in column major binary files. The exceptions are the files <code>VF.bin</code> and <code>VS.bin</code>, which are a single float that carries the largest fast and slow P-wave velocities for computing the CFL number to check the stability. An example of how to write these parameters using a Python scipt is given in <code>make_fields.py</code> and can be run with</p>
+<pre><code>user@comp:~/Documents/Poroelastic$ python make_fields.py
+user@comp:~/Documents/Poroelastic$ tree
+.
+├── make_fields.py
+├── Makefile
+├── make_movie.py
+├── model_parameters
+│   ├── a.bin
+│   ├── K.bin
+│   ├── lambda.bin
+│   ├── M.bin
+│   ├── mu.bin
+│   ├── phi.bin
+│   ├── rho.bin
+│   ├── rhof.bin
+│   ├── rhow.bin
+│   ├── VF.bin
+│   └── VS.bin
+├── params.nml
+├── plot_receivers.py
+├── poroelastic
+├── poroelastic.f90
+└── receiver_locs.dat
+</code></pre>
+<p>A description of each of these parameters can also be found in <code>make_fields.py</code>, along with functions to compute the fast and slow P-wave velocities.</p>
+<h2 id="running-the-code">Running the Code</h2>
+<h3 id="input-parameters">Input parameters</h3>
+<p>To see the input parameters open up <code>params.nml</code> with a text editor or <code>cat</code> the file:</p>
+<pre><code>user@comp:~/Documents/Poroelastic$ cat params.nml
+&amp;grid_params
+    nx = 300
+    nz = 300
+    dx = 2.0
+    dz = 2.0
+    nt = 6000
+    dt = 1.0e-4
+/
+
+&amp;bc_params
+    ! # PML layers
+    npml = 15
+
+    ! Turn on/off pml left (l), right (r), bottom (b), top (t)
+    use_pml_l = .true.
+    use_pml_r = .true.
+    use_pml_t = .true.
+    use_pml_b = .true.
+
+    ! Use free surface boundary condition at surface (t)
+    ! Requires use_pml_t = .false.
+    use_free_surf = .false.
+/
+
+&amp;source_params
+    ! Explosion source x,z
+    sx = 300.0
+    sz = 300.0
+
+    ! Source wavelet dominant frequency, time delay, and amplitude
+    f0 = 30.0
+    t0 = 0.067
+    amp = 1.0
+
+    ! Source time function (0=gaussian, 1=1st derivative of gaussian, 2=ricker)
+    stftype = 1
+
+    ! Unused
+    srctype = 0
+/
+
+&amp;receiver_params
+    ! Path to receiver locations file
+    rec_loc_file = &quot;receiver_locs.dat&quot;
+/
+
+&amp;save_params
+    ! Output directory
+    output_dir = &quot;OUTPUT&quot;
+
+    ! Save wavefield snapshot interval
+    saveint = 50
+
+    ! Receiver save directory
+    save_rec_dir = &quot;seis&quot;
+
+    ! Turn on/off save for wavefields
+    ! vx, vz   : solid particle velocities
+    ! vxf, vzf : fluid particle velocities
+    ! Pf       : pore fluid pressure
+    save_vx  = .flase.
+    save_vxf = .flase.
+    save_vz  = .true.
+    save_vzf = .true.
+    save_Pf  = .true.
+/
+
+&amp;solver_params
+    num_threads = 8
+/
+</code></pre>
+<p>All of the necessary and optional parameters are self-explanatory and/or documented. The only ‘quirk’ is to make sure that nx and nz are set to 1 less than the size of the input models in <code>model_parameters/</code>. Additionally, the PML is not added to the model, it is applied to the size of the model. So, make sure to account for the size of the PML when specifying source/receiver coordinates so as to not place them in the PML. For example, if you have a PML of size 10 and dx=2, then the first 20m of the model in the x direction will be PML. The source coordinates are defined in meters and the coordinate system is positive in the x and z (down) directions. Therefore, (0, 0) is defined to be the upper left side of the model. The <code>num_thread</code> parameter will set the number of threads for OpenMP to use.</p>
+<p>The receiver coordinates are specified in the <code>rec_loc_file</code> which is a parameter in the <code>receiver_params</code> section of <code>params.nml</code>. These coordinates are the same as the source and neex (x, z) specified in the format given in the example <code>receiver_locs.dat</code> file.</p>
+<p>To run the code simply run</p>
+<pre><code>user@comp:~/Documents/Poroelastic$ ./poroelastic</code></pre>
+<p>and if no errors have occured, you will see the solver progress printed to the terminal. The first and last few steps should look like</p>
+<pre><code> Max velocity =    2934.66675    
+ cfl          =   0.146733329    
+ 
+ Time step :           0  out of         6000
+ Time (s)  :   0.00000000      out of   0.599999964    
+ Min/max amplitude:   -1.10852804E-22 ,    1.10852804E-22
+ 
+ Time step :          50  out of         6000
+ Time (s)  :   4.99999989E-03  out of   0.599999964    
+ Min/max amplitude:   -2.71759107E-20 ,    2.71759107E-20
+ 
+ Time step :         100  out of         6000
+ Time (s)  :   9.99999978E-03  out of   0.599999964    
+ Min/max amplitude:   -4.58460967E-18 ,    4.58461008E-18
+
+ ...
+
+ Time step :        5850  out of         6000
+ Time (s)  :  0.584999979      out of   0.599999964    
+ Min/max amplitude:   -4.76189531E-12 ,    4.82348666E-12
+ 
+ Time step :        5900  out of         6000
+ Time (s)  :  0.589999974      out of   0.599999964    
+ Min/max amplitude:   -4.59345929E-12 ,    4.65369453E-12
+ 
+ Time step :        5950  out of         6000
+ Time (s)  :  0.594999969      out of   0.599999964    
+ Min/max amplitude:   -4.95084052E-12 ,    5.01253466E-12</code></pre>
+<p>After the code has successfully ran, we can look at the output files.</p>
+<h2 id="output-files">Output Files</h2>
+<p>All output files are saved to the directory specified by <code>output_dir</code> in <code>params.nml</code>. By default, this directory is <code>OUTPUT/</code>. Running</p>
+<pre><code>user@comp:~/Documents/Poroelastic$ tree OUTPUT/
+OUTPUT/
+├── Pf
+│   ├── Pf00000.dat
+│   ├── Pf00050.dat
+|   ...
+│   ├── Pf05900.dat
+│   └── Pf05950.dat
+├── plot_details.dat
+├── seis
+│   ├── Pff_file_000.dat
+│   ├── Pff_file_001.dat
+|   ...
+│   ├── vxf_file_000.dat
+│   ├── vxf_file_001.dat
+|   ...
+│   ├── vxs_file_000.dat
+│   ├── vxs_file_001.dat
+|   ...
+│   ├── vzf_file_000.dat
+│   ├── vzf_file_001.dat
+|   ...
+│   ├── vzs_file_000.dat
+│   ├── vzs_file_001.dat
+|   ...
+├── stf.dat
+├── vz
+│   ├── vz00000.dat
+│   ├── vz00050.dat
+|   ...
+│   ├── vz05900.dat
+│   └── vz05950.dat
+└── vzf
+    ├── vxf00000.dat
+    ├── vxf00050.dat
+    ...
+    ├── vxf05900.dat
+    └── vxf05950.dat</code></pre>
+<p>The <code>save_rec_dir</code>, which by default is <code>seis/</code>, contains the x and z component seismograms for the fluid and solid particle velocities as well as the pressure seismograms. Each record is named COM_file_REC.dat where COM is Pff, vxs, vxf, vzs, or vzf which correspond to pressure, horizontal component of solid velocity, horizontal component of fluid velocity, vertical component of solid velocity, and vertical component of fluid velocity, and REC is the receiver number. The receiver number starts at 0 and counts up to N-1, for N receivers specified the <code>rec_loc_file</code>. Currently the naming convention stops at 999 receivers, but that can easily be changed in the string formatting section before the receivers are saved in <code>poroelastic.f90</code>. The receivers are stored as text files where the first column is time and the second column is velocity or pressure.</p>
+<p>The wavefields are saved in <code>Pf/</code>, <code>vx/</code>, <code>vzf</code>, etc. and are, for example (50th step of pressure wavefield), saved as <code>Pf/Pf00050.dat</code>. Currently the naming convention stops at 99999 steps, but that can easily be changed in the string formatting section before the wavefields are saved in <code>poroelastic.f90</code>. The wavefields are all (nz+1, nx+1) binary files stored in column major format.</p>
+<h2 id="examples">Examples</h2>
+<p>Two examples can quickly be run with the <code>make_fields.py</code> code. If you run the code with not altering it, it will make a homogeneous model. You can also set <code>two_layer = True</code> and run <code>python make_fields.py</code> again to make a two layer model. Below I show two pressure wavefields and two pressure records. The left images are from the homogeneous model and the right images are from the two layer model.</p>
+<h3 id="wavefield-movies">Wavefield Movies</h3>
+<p>The script <code>make_movie.py</code> can be run with <code>python make_movie.py OUTPUT/Pf</code> or any other path to where wavefields have been saved. This will output a <code>OUTPUT/Pf_animation.mp4</code> or other file with similar naming convention according to what wavefield is used.</p>
+<p align="center">
+<img src="images/pressure_wavefield.png" alt="Image 1" width="45%" /> <img src="images/pressure_wavefield_2layer.png" alt="Image 2" width="45%" />
+</p>
+<h3 id="plotting-seismograms">Plotting Seismograms</h3>
+<p>The script <code>plot_receivers.py</code> can be run with <code>python plot_receivers.py OUTPUT/seis Pf 1000</code>, where the first parameter is the path to where the seismograms are saved, the second parameter is Pf, vxs, vxf, vzs, or vzf to specify the component to plot, and the last just scales the waveform.</p>
+<p align="center">
+<img src="images/pressure_records.png" alt="Image 1" width="45%" /> <img src="images/pressure_records_2layer.png" alt="Image 2" width="43%" />
+</p>
+<h2 id="contact">Contact</h2>
+<p>joemcnease11@gmail.com</p>
+<p>jmcnease@uh.edu</p>

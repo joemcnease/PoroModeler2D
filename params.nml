@@ -1,0 +1,70 @@
+&grid_params
+    nx = 300
+    nz = 300
+    dx = 2.0
+    dz = 2.0
+    nt = 6000
+    dt = 1.0e-4
+/
+
+&bc_params
+    ! # PML layers
+    npml = 15
+
+    ! Turn on/off pml left (l), right (r), bottom (b), top (t)
+    use_pml_l = .true.
+    use_pml_r = .true.
+    use_pml_t = .true.
+    use_pml_b = .true.
+
+    ! Use free surface boundary condition at surface (t)
+    ! Requires use_pml_t = .false.
+    use_free_surf = .false.
+/
+
+&source_params
+    ! Explosion source x,z
+    sx = 300.0
+    sz = 300.0
+
+    ! Source wavelet dominant frequency, time delay, and amplitude
+    f0 = 30.0
+    t0 = 0.067
+    amp = 1.0
+
+    ! Source time function (0=gaussian, 1=1st derivative of gaussian, 2=ricker)
+    stftype = 1
+
+    ! Unused
+    srctype = 0
+/
+
+&receiver_params
+    ! Path to receiver locations file
+    rec_loc_file = "receiver_locs.dat"
+/
+
+&save_params
+    ! Output directory
+    output_dir = "OUTPUT"
+
+    ! Save wavefield snapshot interval
+    saveint = 50
+
+    ! Receiver save directory
+    save_rec_dir = "seis"
+
+    ! Turn on/off save for wavefields
+    ! vx, vz   : solid particle velocities
+    ! vxf, vzf : fluid particle velocities
+    ! Pf       : pore fluid pressure
+    save_vx  = .flase.
+    save_vxf = .flase.
+    save_vz  = .true.
+    save_vzf = .true.
+    save_Pf  = .true.
+/
+
+&solver_params
+    num_threads = 8
+/
